@@ -78,10 +78,17 @@ expires after 90 days.
    - `NODE_ENV=production`, plus all the Nomba/AT vars above.
 5. **Settings → Networking → Generate Domain.** Your webhook URL is:
    `https://<your-app>.up.railway.app/webhooks/nomba`
-6. (Optional frontend) add a second service, Root Directory = `frontend`, set
-   `NEXT_PUBLIC_API_URL` to the backend domain.
+6. (Optional frontend) add a second service, **Root Directory = `frontend`**. It ships a
+   `frontend/Dockerfile`, so Railway builds it with Docker — no Nixpacks/`corepack` issues. Set the
+   `NEXT_PUBLIC_API_URL` variable to the backend domain **before the build** (Railway passes it as a
+   Docker build arg; it's inlined into the bundle). Changing it later needs a **redeploy**.
 
 Railway stays warm (usage-based billing, ~$5 free credit) — no cold-start delay on webhooks.
+
+> **If you saw `corepack: not found` on Railway:** that came from a Nixpacks build command calling
+> `corepack`. The frontend now has its own `Dockerfile` — make sure the service's **Root Directory is
+> `frontend`** (Railway then uses the Dockerfile and ignores any Nixpacks build command). Clear any
+> custom `corepack …` build command.
 
 ---
 

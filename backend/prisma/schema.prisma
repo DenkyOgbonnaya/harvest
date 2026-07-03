@@ -1,0 +1,180 @@
+// Harvest — farmer-cooperative payout rail
+// All monetary amounts are stored as integer kobo (BigInt). Never floats.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Cooperative {
+  id                       String   @id @default(uuid())
+  name                     String
+  // Nomba virtual account for the pooled buyer payment
+  poolAccountRef           String   @unique
+  poolVirtualAccountNumber String?
+  poolBankName             String?
+  poolWalletId             String? // Nomba walletId of the pool VA; used to match incoming credit webhooks
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  farmers     Farmer[]
+  harvests    Harvest[]
+  settlements Settlement[]
+}
+
+model Farmer {
+  id            String @id @default(uuid())
+  cooperativeId String
+  name          String
+  phoneE164     String // e.g. +2348012345678
+  // Nomba virtual account issued to this farmer (payout destination)
+  accountRef         String  @unique
+  payoutAccountNumber String?
+  payoutAccountName   String?
+  payoutBankCode      String? // Nombank MFB code (defaults from env if null)
+  createdAt          DateTime @default(now())
+
+  cooperative   Cooperative    @relation(fields: [cooperativeId], references: [id])
+  contributions Contribution[]
+  payouts       Payout[]
+
+  @@index([cooperativeId])
+}
+
+enum HarvestStatus {
+  OPEN
+  SETTLED
+}
+
+model Harvest {
+  id            String        @id @default(uuid())
+  cooperativeId String
+  label         String?
+  status        HarvestStatus @default(OPEN)
+  createdAt     DateTime      @default(now())
+
+  cooperative   Cooperative    @relation(fields: [cooperativeId], references: [id])
+  contributions Contribution[]
+  settlements   Settlement[]
+
+  @@index([cooperativeId])
+}
+
+model Contribution {
+  id          String   @id @default(uuid())
+  harvestId   String
+  farmerId    String
+  weightUnits Int // proportional weight (e.g. kg x100 stored as int)
+  createdAt   DateTime @default(now())
+
+  harvest Harvest @relation(fields: [harvestId], references: [id])
+  farmer  Farmer  @relation(fields: [farmerId], references: [id])
+
+  @@index([harvestId])
+  @@index([farmerId])
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+}
+
+// Every inbound Nomba webhook. requestId is UNIQUE → idempotency gate.
+model WebhookEvent {
+  id             String        @id @default(uuid())
+  requestId      String        @unique
+  eventType      String
+  signatureValid Boolean
+  status         WebhookStatus @default(RECEIVED)
+  rawPayload     Json
+  receivedAt     DateTime      @default(now())
+  processedAt    DateTime?
+
+  settlement Settlement?
+}
+
+enum SettlementStatus {
+  PENDING
+  DISBURSING
+  COMPLETED
+  FAILED
+}
+
+model Settlement {
+  id               String           @id @default(uuid())
+  cooperativeId    String
+  harvestId        String
+  webhookRequestId String           @unique // ties a settlement to exactly one webhook event
+  grossKobo        BigInt
+  status           SettlementStatus @default(PENDING)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  cooperative  Cooperative  @relation(fields: [cooperativeId], references: [id])
+  harvest      Harvest      @relation(fields: [harvestId], references: [id])
+  webhookEvent WebhookEvent @relation(fields: [webhookRequestId], references: [requestId])
+  payouts      Payout[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([cooperativeId])
+}
+
+enum PayoutStatus {
+  PENDING // row created, transfer not yet requested
+  REQUESTED // transfer API called, awaiting final status
+  SUCCESS
+  REFUND
+  FAILED
+}
+
+enum SmsStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model Payout {
+  id             String       @id @default(uuid())
+  settlementId   String
+  farmerId       String
+  amountKobo     BigInt
+  merchantTxRef  String       @unique // idempotency key for the Nomba transfer
+  nombaTransferId String?
+  status         PayoutStatus @default(PENDING)
+  smsStatus      SmsStatus    @default(PENDING)
+  failureReason  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  settlement Settlement @relation(fields: [settlementId], references: [id])
+  farmer     Farmer     @relation(fields: [farmerId], references: [id])
+
+  @@index([settlementId])
+  @@index([farmerId])
+}
+
+enum LedgerType {
+  INFLOW
+  PAYOUT
+}
+
+// Append-only audit trail.
+model LedgerEntry {
+  id              String     @id @default(uuid())
+  settlementId    String
+  type            LedgerType
+  farmerId        String?
+  amountKobo      BigInt // INFLOW positive, PAYOUT negative
+  balanceAfterKobo BigInt
+  ref             String?
+  createdAt       DateTime   @default(now())
+
+  settlement Settlement @relation(fields: [settlementId], references: [id])
+
+  @@index([settlementId])
+}

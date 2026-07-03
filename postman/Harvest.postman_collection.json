@@ -1,0 +1,201 @@
+{
+  "info": {
+    "name": "Harvest — Cooperative Payout Rail",
+    "description": "Exercises the Harvest API and simulates signed Nomba webhooks. Set collection variables baseUrl and signatureKey (must match NOMBA_SIGNATURE_KEY).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "signatureKey", "value": "devsignaturekey" },
+    { "key": "coopId", "value": "" },
+    { "key": "harvestId", "value": "" },
+    { "key": "farmerId", "value": "" },
+    { "key": "settlementId", "value": "" },
+    { "key": "amountNaira", "value": "100000" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+    },
+    {
+      "name": "1. Create cooperative",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const b = pm.response.json();",
+              "pm.collectionVariables.set('coopId', b.id);",
+              "pm.collectionVariables.set('poolAccountNumber', b.poolVirtualAccountNumber);",
+              "pm.test('created', () => pm.expect(b.id).to.be.a('string'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/cooperatives",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Oyo Yam Growers\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Onboard farmer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('farmerId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/cooperatives/{{coopId}}/farmers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Amina Bello\",\n  \"phoneE164\": \"+2348010000001\",\n  \"accountNumber\": \"0123456781\",\n  \"bankCode\": \"058\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Open harvest",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('harvestId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/cooperatives/{{coopId}}/harvests",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"label\": \"July batch\"\n}"
+        }
+      }
+    },
+    {
+      "name": "4. Log contribution",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/harvests/{{harvestId}}/contributions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"farmerId\": \"{{farmerId}}\",\n  \"weightUnits\": 5000\n}"
+        }
+      }
+    },
+    {
+      "name": "5a. Simulate buyer payment (server signs)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('accepted', () => pm.expect(pm.response.json().result.status).to.be.oneOf(['settlement_enqueued','duplicate']));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/dev/simulate-webhook",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cooperativeId\": \"{{coopId}}\",\n  \"amountNaira\": {{amountNaira}}\n}"
+        }
+      }
+    },
+    {
+      "name": "5b. Raw signed webhook (Postman signs)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "// Build a Nomba payment_success payload and sign it exactly like Nomba does.",
+              "const requestId = (pm.variables.replaceIn('{{$guid}}'));",
+              "const timestamp = String(Math.floor(Date.now()/1000));",
+              "const walletId = 'pool-wallet';",
+              "const txId = pm.variables.replaceIn('{{$guid}}');",
+              "const eventType = 'payment_success';",
+              "const txType = 'vact_transfer';",
+              "const txTime = new Date().toISOString();",
+              "const responseCode = '00';",
+              "const amount = Number(pm.collectionVariables.get('amountNaira')) || 100000;",
+              "const acct = pm.collectionVariables.get('poolAccountNumber') || '';",
+              "const payload = {",
+              "  event_type: eventType,",
+              "  requestId,",
+              "  data: {",
+              "    merchant: { userId: 'bulk-buyer', walletId },",
+              "    transaction: { transactionId: txId, type: txType, time: txTime, responseCode, transactionAmount: amount, aliasAccountNumber: acct },",
+              "    order: { amount },",
+              "    pool: { accountNumber: acct }",
+              "  }",
+              "};",
+              "// 9-field colon-joined string per Nomba spec (responseCode '' when null).",
+              "const rc = (responseCode == null || responseCode === 'null') ? '' : responseCode;",
+              "const signed = [eventType, requestId, 'bulk-buyer', walletId, txId, txType, txTime, rc, timestamp].join(':');",
+              "const sig = CryptoJS.HmacSHA256(signed, pm.collectionVariables.get('signatureKey')).toString(CryptoJS.enc.Hex);",
+              "pm.variables.set('whBody', JSON.stringify(payload));",
+              "pm.variables.set('whTimestamp', timestamp);",
+              "pm.variables.set('whSignature', sig);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "nomba-timestamp", "value": "{{whTimestamp}}" },
+          { "key": "nomba-signature", "value": "{{whSignature}}" },
+          { "key": "nomba-signature-algorithm", "value": "HmacSHA256" }
+        ],
+        "url": "{{baseUrl}}/webhooks/nomba",
+        "body": { "mode": "raw", "raw": "{{whBody}}" }
+      }
+    },
+    {
+      "name": "6. List settlements",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const arr = pm.response.json();",
+              "if (arr.length) pm.collectionVariables.set('settlementId', arr[0].id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/cooperatives/{{coopId}}/settlements"
+      }
+    },
+    {
+      "name": "7. Settlement detail (payouts + ledger)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/settlements/{{settlementId}}"
+      }
+    }
+  ]
+}

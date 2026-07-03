@@ -1,0 +1,69 @@
+# Render blueprint for Harvest (Demo Day deploy).
+# Provisions the backend rail + managed Postgres + Redis, and the admin dashboard.
+# After first deploy, set the Nomba dashboard webhook to:
+#   https://<backend-service>.onrender.com/webhooks/nomba
+services:
+  - type: web
+    name: harvest-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 3001
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: harvest-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: harvest-redis
+          type: keyvalue
+          property: connectionString
+      - key: NOMBA_BASE_URL
+        value: https://sandbox.nomba.com
+      - key: NOMBA_CLIENT_ID
+        sync: false
+      - key: NOMBA_CLIENT_SECRET
+        sync: false
+      - key: NOMBA_ACCOUNT_ID
+        sync: false
+      - key: NOMBA_SIGNATURE_KEY
+        sync: false
+      - key: NOMBANK_MFB_BANK_CODE
+        sync: false
+      - key: AT_USERNAME
+        sync: false
+      - key: AT_API_KEY
+        sync: false
+      - key: AT_SENDER_ID
+        sync: false
+      - key: SMS_MOCK
+        value: "false"
+      - key: ENABLE_DEV_ROUTES
+        value: "true"
+
+  - type: web
+    name: harvest-frontend
+    runtime: node
+    rootDir: frontend
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm run build
+    startCommand: pnpm run start
+    envVars:
+      # Set to the full backend URL after first deploy, e.g.
+      # https://harvest-backend.onrender.com
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+
+  - type: keyvalue
+    name: harvest-redis
+    plan: free
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+databases:
+  - name: harvest-db
+    plan: free

@@ -22,7 +22,9 @@ async function bootstrap() {
 
   const config = app.get(ConfigService);
   const port = config.get<number>('port') ?? 3001;
-  await app.listen(port);
-  Logger.log(`Harvest backend listening on http://localhost:${port}`, 'Bootstrap');
+  // Bind to 0.0.0.0 so platforms like Railway/Render can reach the health check
+  // (Nest's default listen can bind IPv6-only).
+  await app.listen(port, '0.0.0.0');
+  Logger.log(`Harvest backend listening on port ${port}`, 'Bootstrap');
 }
 bootstrap();

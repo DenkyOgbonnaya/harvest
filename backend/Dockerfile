@@ -1,6 +1,8 @@
 # ---- build ----
 FROM node:22-slim AS build
 WORKDIR /app
+# OpenSSL is required by Prisma's engines (not present on -slim).
+RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 COPY prisma ./prisma
@@ -11,6 +13,8 @@ RUN pnpm prisma generate && pnpm run build
 # ---- runtime ----
 FROM node:22-slim AS runtime
 WORKDIR /app
+# OpenSSL for the Prisma query engine + migrate deploy at runtime.
+RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 # Reuse the already-installed deps (incl. the Prisma CLI needed for migrate deploy)
 # and the generated client — no second network install.

@@ -1,8 +1,10 @@
 import { Body, Controller, Headers, HttpCode, Post } from '@nestjs/common';
 import { WebhookService } from './webhook.service';
 import type { NombaWebhookPayload } from './nomba-signature';
+import { Public } from '../auth/public.decorator';
 
 @Controller('webhooks')
+@Public()
 export class WebhookController {
   constructor(private readonly webhooks: WebhookService) {}
 

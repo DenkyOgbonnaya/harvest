@@ -7,10 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PayoutService } from '../settlement/payout.service';
 import { NombaConfig } from '../config/configuration';
 import { SETTLEMENT_QUEUE, SettlementJob } from '../queue/queue.constants';
-import {
-  NombaWebhookPayload,
-  verifyNombaSignature,
-} from './nomba-signature';
+import { NombaWebhookPayload, verifyNombaSignature } from './nomba-signature';
 import { collectIdentifiers } from './payload.helpers';
 
 type FinalStatus = 'SUCCESS' | 'FAILED' | 'REFUND';
@@ -64,7 +61,9 @@ export class WebhookService {
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === 'P2002'
       ) {
-        this.logger.log(`Duplicate webhook ${requestId}; ignoring (idempotent)`);
+        this.logger.log(
+          `Duplicate webhook ${requestId}; ignoring (idempotent)`,
+        );
         return { received: true, status: 'duplicate' };
       }
       throw err;
@@ -89,11 +88,18 @@ export class WebhookService {
       // Transfer-result event for one of our payouts.
       const finalStatus = this.deriveTransferStatus(payload);
       const transferId = payload.data?.transaction?.transactionId;
-      await this.payouts.finalizeByMerchantTxRef(txRef, finalStatus, transferId);
+      await this.payouts.finalizeByMerchantTxRef(
+        txRef,
+        finalStatus,
+        transferId,
+      );
       this.logger.log(
         `Transfer result ${requestId}: ${txRef} -> ${finalStatus}`,
       );
-      return { received: true, status: `transfer_${finalStatus.toLowerCase()}` };
+      return {
+        received: true,
+        status: `transfer_${finalStatus.toLowerCase()}`,
+      };
     }
 
     if (payload.event_type === 'payment_success') {

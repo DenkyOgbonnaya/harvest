@@ -14,6 +14,14 @@ services:
         value: 3001
       - key: NODE_ENV
         value: production
+      # Auth: Render generates a strong secret once (no manual step, never the dev default).
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES
+        value: 7d
+      # Optional: comma-separated allowed origins (e.g. the frontend URL). Unset = allow any.
+      - key: CORS_ORIGIN
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: harvest-db
@@ -41,8 +49,13 @@ services:
         sync: false
       - key: AT_SENDER_ID
         sync: false
+      # "true" logs SMS receipts (safe demo default). Set "false" only with valid
+      # live Africa's Talking creds + an approved sender ID.
       - key: SMS_MOCK
-        value: "false"
+        value: "true"
+      # Exposes the UNAUTHENTICATED /dev/simulate-webhook, which runs the real
+      # settlement->payout pipeline. Safe ONLY on Nomba sandbox (payouts are mocked)
+      # and is the only way to demo the fan-out. Set "false" for live Nomba.
       - key: ENABLE_DEV_ROUTES
         value: "true"
 
@@ -53,8 +66,9 @@ services:
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm run build
     startCommand: pnpm run start
     envVars:
-      # Set to the full backend URL after first deploy, e.g.
-      # https://harvest-backend.onrender.com
+      # Full backend URL, e.g. https://harvest-backend.onrender.com
+      # NOTE: this is inlined at BUILD time. Set it before the first build; changing
+      # it later requires a manual redeploy (a restart alone won't pick it up).
       - key: NEXT_PUBLIC_API_URL
         sync: false
 

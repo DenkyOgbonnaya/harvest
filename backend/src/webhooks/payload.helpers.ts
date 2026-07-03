@@ -11,7 +11,11 @@ import { NombaWebhookPayload } from './nomba-signature';
 function getPath(obj: unknown, path: string[]): unknown {
   let cur: unknown = obj;
   for (const key of path) {
-    if (cur && typeof cur === 'object' && key in (cur as Record<string, unknown>)) {
+    if (
+      cur &&
+      typeof cur === 'object' &&
+      key in (cur as Record<string, unknown>)
+    ) {
       cur = (cur as Record<string, unknown>)[key];
     } else {
       return undefined;

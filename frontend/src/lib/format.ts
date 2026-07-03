@@ -9,7 +9,31 @@ export function formatNaira(kobo: number): string {
   ).padStart(2, "0")}`;
 }
 
-/** weightUnits are kg x100 in the demo. */
+/** weightUnits are stored as kg × 100. */
 export function formatWeight(units: number): string {
   return `${(units / 100).toLocaleString("en-US")} kg`;
+}
+
+const UNIT_LABEL: Record<string, string> = {
+  KG: "kg",
+  BAGS: "bags",
+  CRATES: "crates",
+  TONS: "tons",
+};
+
+/** Produce quantities are stored x100 (two decimals) alongside a unit. */
+export function formatQuantity(quantityScaled: number, unit: string): string {
+  const value = quantityScaled / 100;
+  const label = UNIT_LABEL[unit] ?? unit.toLowerCase();
+  return `${value.toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+  })} ${label}`;
+}
+
+/** Format an actual (already-unscaled) quantity number with its unit. */
+export function formatUnit(value: number, unit: string): string {
+  const label = UNIT_LABEL[unit] ?? unit.toLowerCase();
+  return `${value.toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+  })} ${label}`;
 }

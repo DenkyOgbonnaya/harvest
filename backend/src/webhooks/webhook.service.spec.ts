@@ -80,7 +80,10 @@ describe('WebhookService', () => {
     expect(res.status).toBe('invalid_signature');
     // event is still recorded, marked IGNORED
     expect(prisma.webhookEvent.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ signatureValid: false, status: 'IGNORED' }),
+      data: expect.objectContaining({
+        signatureValid: false,
+        status: 'IGNORED',
+      }),
     });
     expect(queue.add).not.toHaveBeenCalled();
   });
@@ -107,7 +110,7 @@ describe('WebhookService', () => {
           responseCode: '00',
         },
         merchantTxRef: 'hv_abc123',
-      } as never,
+      },
     };
     const res = await svc.handleNomba(p, ts, sign(p));
     expect(res.status).toBe('transfer_success');

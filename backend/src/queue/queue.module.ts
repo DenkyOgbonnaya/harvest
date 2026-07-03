@@ -8,7 +8,11 @@ import { PAYOUT_QUEUE, SETTLEMENT_QUEUE, SMS_QUEUE } from './queue.constants';
  * Render/Railway — carries auth and, for rediss://, TLS); falls back to host/port
  * for local docker-compose.
  */
-function buildRedisConnection(url: string | undefined, host: string, port: number) {
+function buildRedisConnection(
+  url: string | undefined,
+  host: string,
+  port: number,
+) {
   if (url) {
     const u = new URL(url);
     return {

@@ -1,4 +1,8 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsEmail,
   IsInt,
   IsOptional,
   IsString,
@@ -6,6 +10,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export class CreateCooperativeDto {
@@ -13,6 +18,35 @@ export class CreateCooperativeDto {
   @MinLength(2)
   @MaxLength(64)
   name!: string;
+
+  // CAC/registration number — optional (not all cooperatives are registered).
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  cacNumber?: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(64)
+  state!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(64)
+  lga!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  contactPerson!: string;
+
+  @Matches(/^\+[1-9]\d{7,14}$/, {
+    message: 'contactPhone must be E.164 format, e.g. +2348012345678',
+  })
+  contactPhone!: string;
+
+  @IsEmail({}, { message: 'contactEmail must be a valid email' })
+  contactEmail!: string;
 }
 
 export class CreateFarmerDto {
@@ -34,6 +68,35 @@ export class CreateFarmerDto {
   @IsString()
   @MinLength(2)
   bankCode!: string;
+}
+
+// A single CSV/Excel row. Values are validated softly per-row in the service
+// so one bad row doesn't fail the whole import.
+export class ImportFarmerRow {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  // A bank name (e.g. "Access Bank") or a CBN code (e.g. "044").
+  @IsOptional()
+  @IsString()
+  bank?: string;
+
+  @IsOptional()
+  @IsString()
+  accountNumber?: string;
+}
+
+export class ImportFarmersDto {
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => ImportFarmerRow)
+  farmers!: ImportFarmerRow[];
 }
 
 export class LookupAccountDto {

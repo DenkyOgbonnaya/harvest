@@ -44,11 +44,7 @@ export interface BankTransferInput {
 }
 
 export type NombaTransferStatus =
-  | 'SUCCESS'
-  | 'PENDING_BILLING'
-  | 'REFUND'
-  | 'FAILED'
-  | string;
+  'SUCCESS' | 'PENDING_BILLING' | 'REFUND' | 'FAILED' | string;
 
 export interface BankTransferData {
   id: string;

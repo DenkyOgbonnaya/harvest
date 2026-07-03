@@ -14,6 +14,11 @@ export interface SmsConfig {
   mock: boolean;
 }
 
+export interface AuthConfig {
+  jwtSecret: string;
+  jwtExpires: string;
+}
+
 export interface AppConfig {
   port: number;
   nodeEnv: string;
@@ -22,6 +27,7 @@ export interface AppConfig {
   redis: { url?: string; host: string; port: number };
   nomba: NombaConfig;
   sms: SmsConfig;
+  auth: AuthConfig;
 }
 
 export default (): AppConfig => ({
@@ -46,5 +52,9 @@ export default (): AppConfig => ({
     apiKey: process.env.AT_API_KEY ?? '',
     senderId: process.env.AT_SENDER_ID ?? '',
     mock: process.env.SMS_MOCK !== 'false',
+  },
+  auth: {
+    jwtSecret: process.env.JWT_SECRET ?? 'dev-insecure-secret-change-me',
+    jwtExpires: process.env.JWT_EXPIRES ?? '7d',
   },
 });

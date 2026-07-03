@@ -110,8 +110,9 @@ export class NombaService {
       return this.createVirtualAccount(input);
     }
     const digits = (
-      BigInt('0x' + createHash('sha256').update(input.accountRef).digest('hex')) %
-      10_000_000_000n
+      BigInt(
+        '0x' + createHash('sha256').update(input.accountRef).digest('hex'),
+      ) % 10_000_000_000n
     )
       .toString()
       .padStart(10, '0');

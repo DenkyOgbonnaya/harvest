@@ -32,14 +32,21 @@ git push -u origin main
 | `DATABASE_URL` | from the managed Postgres (auto-referenced) |
 | `REDIS_URL` | from the managed Redis (auto-referenced) — carries auth/TLS |
 | `NODE_ENV` | `production` |
+| `JWT_SECRET` | **REQUIRED in prod** — a long random string. The app refuses to boot in production if unset or using the dev default. (Render's blueprint auto-generates it.) |
+| `JWT_EXPIRES` | token lifetime, e.g. `7d` |
+| `CORS_ORIGIN` | optional — comma-separated allowed origins (e.g. your frontend URL). Unset = allow any |
 | `NOMBA_BASE_URL` | `https://sandbox.nomba.com` (or `https://api.nomba.com`) |
 | `NOMBA_CLIENT_ID` / `NOMBA_CLIENT_SECRET` / `NOMBA_ACCOUNT_ID` | your Nomba creds |
-| `NOMBA_SIGNATURE_KEY` | **the Signature Key from the Nomba dashboard webhook** (not the dev value) |
+| `NOMBA_SIGNATURE_KEY` | **the Signature Key from the Nomba dashboard webhook** (not the dev value). If unset, real webhooks are received but rejected as `invalid_signature` and never settle |
 | `AT_USERNAME` / `AT_API_KEY` / `AT_SENDER_ID` | Africa's Talking (or leave and set `SMS_MOCK=true`) |
-| `SMS_MOCK` | `true` to log receipts, `false` to send real SMS |
-| `ENABLE_DEV_ROUTES` | `true` keeps `/dev/simulate-webhook` for demos; `false` for real-only |
+| `SMS_MOCK` | `true` to log receipts (safe default), `false` to send real SMS (needs valid live AT creds + approved sender ID) |
+| `ENABLE_DEV_ROUTES` | `true` keeps the **unauthenticated** `/dev/simulate-webhook` for demos — **safe only on Nomba sandbox** (payouts mocked). Set `false` for live Nomba |
 
 `PORT` is injected by the platform — the app already reads it. Don't hardcode it.
+
+**Frontend:** `NEXT_PUBLIC_API_URL` = the backend URL. It is inlined at **build** time — set it
+before the frontend builds; changing it later requires a **redeploy** (a restart won't pick it up).
+If it's missing during a production build, the build fails loudly (by design).
 
 ---
 
@@ -89,8 +96,8 @@ Railway stays warm (usage-based billing, ~$5 free credit) — no cold-start dela
 
 ## Sanity checks
 
-- `GET https://<backend>/health` → `{"status":"ok"}`
-- `GET https://<backend>/banks` → 77 banks (proves Nomba auth works in prod)
+- `GET https://<backend>/health` → `{"status":"ok"}` (the only unauthenticated check)
+- Sign up on the dashboard → proves `NEXT_PUBLIC_API_URL` reaches the backend and JWT auth works
 - `docker build -t harvest ./backend` builds locally (same image the platform runs)
 
 ## Notes / gotchas

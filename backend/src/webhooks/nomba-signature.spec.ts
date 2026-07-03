@@ -54,7 +54,9 @@ describe('nomba signature', () => {
   });
 
   it('rejects a missing signature', () => {
-    expect(verifyNombaSignature(payload, TIMESTAMP, undefined, KEY)).toBe(false);
+    expect(verifyNombaSignature(payload, TIMESTAMP, undefined, KEY)).toBe(
+      false,
+    );
   });
 
   it('rejects when the timestamp differs (replay of body with new ts)', () => {

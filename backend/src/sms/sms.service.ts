@@ -19,14 +19,14 @@ export interface SmsResult {
 export class SmsService {
   private readonly logger = new Logger(SmsService.name);
   private readonly cfg: SmsConfig;
-  private client: { send: (opts: Record<string, unknown>) => Promise<unknown> } | null =
-    null;
+  private client: {
+    send: (opts: Record<string, unknown>) => Promise<unknown>;
+  } | null = null;
 
   constructor(config: ConfigService) {
     this.cfg = config.get<SmsConfig>('sms')!;
     if (!this.cfg.mock && this.cfg.apiKey) {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
         const AfricasTalking = require('africastalking');
         const at = AfricasTalking({
           apiKey: this.cfg.apiKey,

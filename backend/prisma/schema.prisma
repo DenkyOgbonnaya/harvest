@@ -12,9 +12,30 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  cooperatives Cooperative[]
+}
+
 model Cooperative {
   id                       String   @id @default(uuid())
   name                     String
+  // Owning account (nullable for pre-auth rows; always set on new signups)
+  ownerId                  String?
+  // Registration / onboarding details
+  cacNumber                String? // CAC/registration number (optional)
+  state                    String?
+  lga                      String?
+  contactPerson            String?
+  contactPhone             String?
+  contactEmail             String?
   // Nomba virtual account for the pooled buyer payment
   poolAccountRef           String   @unique
   poolVirtualAccountNumber String?
@@ -23,26 +44,35 @@ model Cooperative {
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
-  farmers     Farmer[]
-  harvests    Harvest[]
-  settlements Settlement[]
+  owner        User?           @relation(fields: [ownerId], references: [id])
+  farmers      Farmer[]
+  harvests     Harvest[]
+  settlements  Settlement[]
+  produce      ProduceRecord[]
+  batches      Batch[]
+  buyers       Buyer[]
+  invoices     Invoice[]
+  marketPrices MarketPrice[]
+
+  @@index([ownerId])
 }
 
 model Farmer {
-  id            String @id @default(uuid())
-  cooperativeId String
-  name          String
-  phoneE164     String // e.g. +2348012345678
+  id                  String   @id @default(uuid())
+  cooperativeId       String
+  name                String
+  phoneE164           String // e.g. +2348012345678
   // Nomba virtual account issued to this farmer (payout destination)
-  accountRef         String  @unique
+  accountRef          String   @unique
   payoutAccountNumber String?
   payoutAccountName   String?
   payoutBankCode      String? // Nombank MFB code (defaults from env if null)
-  createdAt          DateTime @default(now())
+  createdAt           DateTime @default(now())
 
-  cooperative   Cooperative    @relation(fields: [cooperativeId], references: [id])
+  cooperative   Cooperative     @relation(fields: [cooperativeId], references: [id])
   contributions Contribution[]
   payouts       Payout[]
+  produce       ProduceRecord[]
 
   @@index([cooperativeId])
 }
@@ -110,17 +140,22 @@ enum SettlementStatus {
 model Settlement {
   id               String           @id @default(uuid())
   cooperativeId    String
-  harvestId        String
+  // Harvest-driven settlements set harvestId; batch/invoice settlements set batchId+invoiceId.
+  harvestId        String?
+  batchId          String?          @unique
+  invoiceId        String?          @unique
   webhookRequestId String           @unique // ties a settlement to exactly one webhook event
   grossKobo        BigInt
   status           SettlementStatus @default(PENDING)
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
-  cooperative  Cooperative  @relation(fields: [cooperativeId], references: [id])
-  harvest      Harvest      @relation(fields: [harvestId], references: [id])
-  webhookEvent WebhookEvent @relation(fields: [webhookRequestId], references: [requestId])
-  payouts      Payout[]
+  cooperative   Cooperative   @relation(fields: [cooperativeId], references: [id])
+  harvest       Harvest?      @relation(fields: [harvestId], references: [id])
+  batch         Batch?        @relation(fields: [batchId], references: [id])
+  invoice       Invoice?      @relation(fields: [invoiceId], references: [id])
+  webhookEvent  WebhookEvent  @relation(fields: [webhookRequestId], references: [requestId])
+  payouts       Payout[]
   ledgerEntries LedgerEntry[]
 
   @@index([cooperativeId])
@@ -141,17 +176,17 @@ enum SmsStatus {
 }
 
 model Payout {
-  id             String       @id @default(uuid())
-  settlementId   String
-  farmerId       String
-  amountKobo     BigInt
-  merchantTxRef  String       @unique // idempotency key for the Nomba transfer
+  id              String       @id @default(uuid())
+  settlementId    String
+  farmerId        String
+  amountKobo      BigInt
+  merchantTxRef   String       @unique // idempotency key for the Nomba transfer
   nombaTransferId String?
-  status         PayoutStatus @default(PENDING)
-  smsStatus      SmsStatus    @default(PENDING)
-  failureReason  String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  status          PayoutStatus @default(PENDING)
+  smsStatus       SmsStatus    @default(PENDING)
+  failureReason   String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
   settlement Settlement @relation(fields: [settlementId], references: [id])
   farmer     Farmer     @relation(fields: [farmerId], references: [id])
@@ -167,16 +202,182 @@ enum LedgerType {
 
 // Append-only audit trail.
 model LedgerEntry {
-  id              String     @id @default(uuid())
-  settlementId    String
-  type            LedgerType
-  farmerId        String?
-  amountKobo      BigInt // INFLOW positive, PAYOUT negative
+  id               String     @id @default(uuid())
+  settlementId     String
+  type             LedgerType
+  farmerId         String?
+  amountKobo       BigInt // INFLOW positive, PAYOUT negative
   balanceAfterKobo BigInt
-  ref             String?
-  createdAt       DateTime   @default(now())
+  ref              String?
+  createdAt        DateTime   @default(now())
 
   settlement Settlement @relation(fields: [settlementId], references: [id])
 
   @@index([settlementId])
+}
+
+// ── Produce intake · batches · buyers · invoices ─────────────────────────────
+
+enum ProduceGrade {
+  A
+  B
+  C
+}
+
+enum ProduceUnit {
+  KG
+  BAGS
+  CRATES
+  TONS
+}
+
+enum ProduceStatus {
+  AVAILABLE
+  ASSIGNED // locked into a batch
+  SOLD // batch settled
+}
+
+// Latest per-crop/unit market price for a cooperative. Supplies the default
+// unit price on new produce records (which can override it per record).
+model MarketPrice {
+  id            String      @id @default(uuid())
+  cooperativeId String
+  crop          String
+  unit          ProduceUnit
+  unitPriceKobo BigInt // price per whole unit (e.g. per kg / per bag)
+  updatedAt     DateTime    @updatedAt
+
+  cooperative Cooperative @relation(fields: [cooperativeId], references: [id])
+
+  @@unique([cooperativeId, crop, unit])
+  @@index([cooperativeId])
+}
+
+// One farmer's physical delivery of produce to a warehouse / collection center.
+model ProduceRecord {
+  id                 String        @id @default(uuid())
+  cooperativeId      String
+  farmerId           String
+  crop               String
+  variety            String?
+  grade              ProduceGrade
+  quantity           Int // in the chosen unit, scaled x100 (two decimals)
+  unit               ProduceUnit
+  warehouse          String?
+  dateReceived       DateTime
+  notes              String?
+  unitPriceKobo      BigInt // price per whole unit at intake time
+  estimatedValueKobo BigInt // round(unitPriceKobo * quantity / 100)
+  status             ProduceStatus @default(AVAILABLE)
+  batchId            String?
+  createdAt          DateTime      @default(now())
+
+  cooperative Cooperative @relation(fields: [cooperativeId], references: [id])
+  farmer      Farmer      @relation(fields: [farmerId], references: [id])
+  batch       Batch?      @relation(fields: [batchId], references: [id])
+
+  @@index([cooperativeId])
+  @@index([farmerId])
+  @@index([batchId])
+}
+
+enum BatchStatus {
+  DRAFT
+  READY_FOR_SALE
+  INVOICE_GENERATED
+  AWAITING_PAYMENT
+  PAID
+  SETTLED
+  COMPLETED
+}
+
+// A group of produce records sold together to one buyer.
+model Batch {
+  id              String      @id @default(uuid())
+  cooperativeId   String
+  batchNumber     String      @unique // auto-generated, e.g. BATCH-2026-0001
+  name            String
+  crop            String
+  buyerId         String?
+  createdByUserId String
+  status          BatchStatus @default(DRAFT)
+  createdAt       DateTime    @default(now())
+
+  cooperative    Cooperative     @relation(fields: [cooperativeId], references: [id])
+  buyer          Buyer?          @relation(fields: [buyerId], references: [id])
+  produceRecords ProduceRecord[]
+  invoice        Invoice?
+  settlement     Settlement?
+  activities     BatchActivity[]
+
+  @@index([cooperativeId])
+}
+
+// Append-only activity feed for a batch (the "Activity history" panel).
+model BatchActivity {
+  id        String   @id @default(uuid())
+  batchId   String
+  message   String
+  createdAt DateTime @default(now())
+
+  batch Batch @relation(fields: [batchId], references: [id])
+
+  @@index([batchId])
+}
+
+model Buyer {
+  id            String   @id @default(uuid())
+  cooperativeId String
+  companyName   String
+  contactPerson String?
+  phone         String?
+  email         String?
+  address       String?
+  createdAt     DateTime @default(now())
+
+  cooperative Cooperative @relation(fields: [cooperativeId], references: [id])
+  batches     Batch[]
+  invoices    Invoice[]
+
+  @@index([cooperativeId])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+model Invoice {
+  id                  String        @id @default(uuid())
+  cooperativeId       String
+  batchId             String        @unique
+  buyerId             String
+  invoiceNumber       String        @unique // auto-generated, e.g. INV-2026-0001
+  issueDate           DateTime      @default(now())
+  dueDate             DateTime
+  unitPriceKobo       BigInt // negotiated price per unit
+  discountKobo        BigInt        @default(0)
+  transportKobo       BigInt        @default(0)
+  otherChargesKobo    BigInt        @default(0)
+  subtotalKobo        BigInt // totalQuantity * unitPrice
+  grandTotalKobo      BigInt // subtotal - discount + transport + other
+  status              InvoiceStatus @default(DRAFT)
+  paymentInstructions String?
+  // Dedicated Nomba virtual account the buyer pays (matched by the settlement rail)
+  vaAccountRef        String        @unique
+  vaAccountNumber     String?
+  vaBankName          String?
+  vaWalletId          String?
+  createdAt           DateTime      @default(now())
+
+  cooperative Cooperative @relation(fields: [cooperativeId], references: [id])
+  batch       Batch       @relation(fields: [batchId], references: [id])
+  buyer       Buyer       @relation(fields: [buyerId], references: [id])
+  settlement  Settlement?
+
+  @@index([cooperativeId])
+  @@index([buyerId])
 }

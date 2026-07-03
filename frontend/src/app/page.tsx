@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AuthNavButtons } from "@/components/landing-nav";
 
 const GREEN = "#2f7d43";
 
@@ -38,13 +39,7 @@ function Nav() {
             Security
           </a>
         </div>
-        <Link
-          href="/dashboard"
-          className="rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
-          style={{ backgroundColor: GREEN }}
-        >
-          Open Dashboard
-        </Link>
+        <AuthNavButtons />
       </nav>
     </header>
   );
@@ -103,11 +98,11 @@ function Hero() {
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
-              href="/dashboard"
+              href="/signup"
               className="rounded-xl px-6 py-3.5 text-sm font-semibold text-white shadow-md transition hover:opacity-90"
               style={{ backgroundColor: GREEN }}
             >
-              Open Dashboard
+              Get started free
             </Link>
             <a
               href="#how"
@@ -462,11 +457,11 @@ function CtaBand() {
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Link
-            href="/dashboard"
+            href="/signup"
             className="rounded-xl bg-white px-6 py-3 text-sm font-semibold shadow-md transition hover:opacity-90"
             style={{ color: GREEN }}
           >
-            Open the Dashboard
+            Get started free
           </Link>
           <a
             href="#how"

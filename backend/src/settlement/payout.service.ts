@@ -101,7 +101,7 @@ export class PayoutService {
         );
         await this.scheduleRequery(payoutId, 1);
       } else if (status === 'REFUND' || status === 'FAILED') {
-        await this.finalizePayout(payoutId, status as FinalStatus, res.id);
+        await this.finalizePayout(payoutId, status, res.id);
       } else {
         this.logger.warn(
           `Payout ${payoutId} returned unexpected status ${status}; leaving REQUESTED`,
@@ -215,7 +215,11 @@ export class PayoutService {
       return;
     }
     this.logger.log(`Payout ${payoutId} requery -> ${outcome}`);
-    await this.finalizePayout(payoutId, outcome, payout.nombaTransferId ?? undefined);
+    await this.finalizePayout(
+      payoutId,
+      outcome,
+      payout.nombaTransferId ?? undefined,
+    );
   }
 
   /** Look up a payout by its Nomba idempotency ref (used by transfer webhooks). */
@@ -242,10 +246,24 @@ export class PayoutService {
     const failed = await this.prisma.payout.count({
       where: { settlementId, status: { in: ['FAILED', 'REFUND'] } },
     });
-    await this.prisma.settlement.update({
+    const settlement = await this.prisma.settlement.update({
       where: { id: settlementId },
       data: { status: failed > 0 ? 'FAILED' : 'COMPLETED' },
     });
+
+    // Batch-invoice settlements: advance the batch to COMPLETED once fully paid.
+    if (failed === 0 && settlement.batchId) {
+      await this.prisma.batch.update({
+        where: { id: settlement.batchId },
+        data: { status: 'COMPLETED' },
+      });
+      await this.prisma.batchActivity.create({
+        data: {
+          batchId: settlement.batchId,
+          message: 'All farmer payouts completed — batch closed',
+        },
+      });
+    }
   }
 
   /** Send the farmer's plain-text SMS receipt. Idempotent on smsStatus. */

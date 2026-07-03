@@ -46,7 +46,7 @@ export default function SettlementPage() {
           </h1>
           <StatusBadge status={s.status} />
         </div>
-        <p className="mt-1 font-mono text-xs text-black/45">
+        <p className="mt-1 break-all font-mono text-xs text-black/45">
           webhook {s.webhookRequestId}
         </p>
       </div>

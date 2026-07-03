@@ -10,12 +10,23 @@ import { randomUUID } from 'crypto';
 import { IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebhookService } from '../webhooks/webhook.service';
-import { computeSignature, NombaWebhookPayload } from '../webhooks/nomba-signature';
+import {
+  computeSignature,
+  NombaWebhookPayload,
+} from '../webhooks/nomba-signature';
 import { NombaConfig } from '../config/configuration';
+import { Public } from '../auth/public.decorator';
 
 class SimulateWebhookDto {
+  // Pay a cooperative's pool account (harvest settlement path)...
+  @IsOptional()
   @IsString()
-  cooperativeId!: string;
+  cooperativeId?: string;
+
+  // ...or pay a specific invoice's virtual account (batch settlement path).
+  @IsOptional()
+  @IsString()
+  invoiceId?: string;
 
   @IsNumber()
   @Min(1)
@@ -33,6 +44,7 @@ class SimulateWebhookDto {
  * verification + idempotency + settlement pipeline. Guarded by ENABLE_DEV_ROUTES.
  */
 @Controller('dev')
+@Public()
 export class DevController {
   private readonly nombaCfg: NombaConfig;
   private readonly enabled: boolean;
@@ -51,10 +63,31 @@ export class DevController {
     if (!this.enabled) {
       throw new ForbiddenException('Dev routes are disabled');
     }
-    const coop = await this.prisma.cooperative.findUnique({
-      where: { id: dto.cooperativeId },
-    });
-    if (!coop) throw new BadRequestException('Cooperative not found');
+    if (!dto.cooperativeId && !dto.invoiceId) {
+      throw new BadRequestException('Provide cooperativeId or invoiceId');
+    }
+
+    // Resolve the target account identifiers (invoice VA or cooperative pool).
+    let walletId: string | null | undefined;
+    let accountNumber: string | null | undefined;
+    let accountRef: string;
+    if (dto.invoiceId) {
+      const invoice = await this.prisma.invoice.findUnique({
+        where: { id: dto.invoiceId },
+      });
+      if (!invoice) throw new BadRequestException('Invoice not found');
+      walletId = invoice.vaWalletId ?? 'invoice-wallet';
+      accountNumber = invoice.vaAccountNumber;
+      accountRef = invoice.vaAccountRef;
+    } else {
+      const coop = await this.prisma.cooperative.findUnique({
+        where: { id: dto.cooperativeId },
+      });
+      if (!coop) throw new BadRequestException('Cooperative not found');
+      walletId = coop.poolWalletId ?? 'pool-wallet';
+      accountNumber = coop.poolVirtualAccountNumber;
+      accountRef = coop.poolAccountRef;
+    }
 
     const requestId = dto.requestId ?? randomUUID();
     const timestamp = String(Math.floor(Date.now() / 1000));
@@ -65,7 +98,7 @@ export class DevController {
       data: {
         merchant: {
           userId: 'bulk-buyer',
-          walletId: coop.poolWalletId ?? 'pool-wallet',
+          walletId: walletId ?? 'wallet',
         },
         transaction: {
           transactionId: randomUUID(),
@@ -73,12 +106,12 @@ export class DevController {
           time: new Date().toISOString(),
           responseCode: '00',
           transactionAmount: dto.amountNaira,
-          aliasAccountNumber: coop.poolVirtualAccountNumber,
+          aliasAccountNumber: accountNumber,
         } as Record<string, unknown>,
         order: { amount: dto.amountNaira },
         pool: {
-          accountRef: coop.poolAccountRef,
-          accountNumber: coop.poolVirtualAccountNumber,
+          accountRef,
+          accountNumber,
         },
       },
     };

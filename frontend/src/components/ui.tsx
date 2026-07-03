@@ -26,7 +26,7 @@ export function CardHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-black/8 px-5 py-4">
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/8 px-5 py-4">
       <div>
         <h2 className="text-base font-semibold">{title}</h2>
         {subtitle ? (
@@ -114,8 +114,31 @@ const STATUS_TONE: Record<string, keyof typeof TONE> = {
   SETTLED: "gray",
   FAILED: "red",
   REFUND: "red",
+  // Produce
+  AVAILABLE: "green",
+  ASSIGNED: "blue",
+  SOLD: "gray",
+  // Batch
+  DRAFT: "gray",
+  READY_FOR_SALE: "blue",
+  INVOICE_GENERATED: "amber",
+  AWAITING_PAYMENT: "amber",
+  PAID: "green",
+  // Invoice
+  OVERDUE: "red",
+  CANCELLED: "gray",
 };
 
+/** Human-friendly label for the underscored enum statuses. */
+export function statusLabel(status: string): string {
+  return status
+    .split("_")
+    .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+    .join(" ");
+}
+
 export function StatusBadge({ status }: { status: string }) {
-  return <Badge tone={STATUS_TONE[status] ?? "gray"}>{status}</Badge>;
+  return (
+    <Badge tone={STATUS_TONE[status] ?? "gray"}>{statusLabel(status)}</Badge>
+  );
 }

@@ -16,6 +16,14 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Safety net: no page-level horizontal scroll on mobile. Wide tables keep
+   their own overflow-x-auto scroll containers, which are unaffected. */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 @keyframes float {
   0%,
   100% {

@@ -91,7 +91,7 @@ export default function CooperativePage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/" className="text-sm text-emerald-700 hover:underline">
+        <Link href="/dashboard" className="text-sm text-emerald-700 hover:underline">
           ← All cooperatives
         </Link>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">{c.name}</h1>
